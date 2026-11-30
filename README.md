@@ -6,7 +6,7 @@ This pi extension blocks bash commands that write prose an agent will read. It b
 
 ## Install
 
-`pi install git:github.com/sam-albon-li/pi-guard-git-skill-load@v1.0.0`
+`pi install git:github.com/sam-albon-li/pi-guard-git-skill-load@v1.1.0`
 
 Unpinned form:
 `pi install git:github.com/sam-albon-li/pi-guard-git-skill-load`
@@ -35,6 +35,8 @@ A skill directory can carry a name that differs from the skill name. The guard t
 The guard blocks at most `maxBlocks` turns per session. After that cap the call runs, and the guard appends a one-line reminder to the tool result. Sibling tool calls in one assistant turn count as one block. `session_start` resets the count.
 
 Headless sessions behave like TUI sessions. There is no dialog, and the reason goes to the model. Set `PI_GUARD_GIT_SKILL_LOAD=0` to disable the extension. A disabled extension registers no handlers.
+
+Every gated call writes one line to `~/.pi/agent/tmp/pi-guard-git-skill-load.log`. The line names the skill, the action, the block count, the session id and the command. Grep that file to see whether the guard ran. A failed log write never changes the decision.
 
 ## Configuration
 

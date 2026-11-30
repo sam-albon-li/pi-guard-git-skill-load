@@ -1,7 +1,7 @@
 // Pi extension: block prose writes until a configured skill is loaded.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export const DEFAULT_SKILL = "asd-ste100";
@@ -9,6 +9,8 @@ export const DEFAULT_MAX_BLOCKS = 2;
 const CONFIG_KEY = "pi-guard-git-skill-load.config.json";
 const SETTINGS_NAME = "settings.json";
 const SKILL_FILE = "SKILL.md";
+const LOG_NAME = "pi-guard-git-skill-load.log";
+const MAX_LOG_LINES = 2000;
 const MAX_SCAN_DEPTH = 6;
 const MAX_SCAN_DIRS = 400;
 
@@ -193,6 +195,26 @@ function findSkillFile(dir: string, skill: string, depth: number, budget: { dirs
   return "";
 }
 
+// Log path read per write, so tests can move HOME.
+function logPath(): string {
+  return join(homedir(), ".pi", "agent", "tmp", LOG_NAME);
+}
+
+// Records one gated decision; a failed write never breaks the guard.
+export function logDecision(line: string): boolean {
+  const file = logPath();
+  try {
+    const dir = dirname(file);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    appendFileSync(file, `${new Date().toISOString()} ${line}\n`);
+    const lines = readFileSync(file, "utf8").split("\n");
+    if (lines.length > MAX_LOG_LINES) writeFileSync(file, lines.slice(-MAX_LOG_LINES).join("\n"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Absolute SKILL.md path for a skill name, or empty when not found.
 export function resolveSkillPath(skill: string, cwd: string): string {
   const budget = { dirs: 0 };
@@ -241,13 +263,16 @@ export default function (pi: ExtensionAPI) {
     const skillPath = pathCache.get(cacheKey) ?? "";
     const loaded = skillLoaded(ctx.sessionManager.getBranch(), cfg.skill, skillPath || undefined);
     const d = decide({ why, loaded, blocksSoFar: blocks, maxBlocks: cfg.maxBlocks, skill: cfg.skill, skillPath });
+    const sessionId = String(ctx.sessionManager.getSessionId() ?? "").slice(0, 8);
     if (d.action === "block") {
       // Sibling calls share one assistant turn, so they share one block.
       const turn = ctx.sessionManager.getLeafId();
       if (turn !== lastTurn) blocks += 1;
       lastTurn = turn;
+      logDecision(`skill=${cfg.skill} action=block turns=${blocks} session=${sessionId} :: ${command.slice(0, 160)}`);
       return { block: true, reason: d.reason };
     }
+    logDecision(`skill=${cfg.skill} action=${d.action} turns=${blocks} session=${sessionId} :: ${command.slice(0, 160)}`);
     if (d.action === "remind") reminders.set(event.toolCallId, d.text);
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "pi-guard-git-skill-load",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pi extension that blocks git commits and gh prose commands until a configured skill is loaded",
   "license": "MIT",
   "type": "module",

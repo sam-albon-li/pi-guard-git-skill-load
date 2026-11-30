@@ -1,10 +1,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import guard, { actionMatch, skillLoaded, resolveSkillPath, loadGuardConfig, decide } from "../index.ts";
+import guard, { actionMatch, skillLoaded, resolveSkillPath, loadGuardConfig, decide, logDecision } from "../index.ts";
 
 // Minimal mock ExtensionAPI that records handlers by event name.
 class MockExtensionAPI {
@@ -44,7 +44,7 @@ function makeCtx(entries: unknown[] = [], opts: { hasUI?: boolean; cwd?: string 
   return {
     hasUI: opts.hasUI ?? true,
     cwd: opts.cwd ?? tmpCwd,
-    sessionManager: { getBranch: () => entries, getLeafId: () => `turn-${entries.length}` },
+    sessionManager: { getBranch: () => entries, getLeafId: () => `turn-${entries.length}`, getSessionId: () => "sess-12345678" },
   };
 }
 
@@ -290,6 +290,45 @@ describe("pi-guard-git-skill-load", () => {
     const d = decide({ why: "it writes issue text", loaded: false, blocksSoFar: 2, maxBlocks: 2, skill: "asd-ste100", skillPath: "/x/SKILL.md" });
     assert.equal(d.action, "remind");
     assert.match(d.text, /^Reminder:/);
+  });
+
+  it("a block appends one log line for the gated call", async () => {
+    const r = await fire(pi, bashEvent("git commit -m x", "c1"), makeCtx());
+    assert.equal(r.block, true);
+    const log = readFileSync(join(tmpHome, ".pi", "agent", "tmp", "pi-guard-git-skill-load.log"), "utf8");
+    assert.equal(log.split("\n").filter((l) => l !== "").length, 1);
+    assert.match(log, /action=block turns=1 session=sess-123/);
+    assert.match(log, /git commit -m x/);
+  });
+
+  it("an allow appends a line too, so a quiet session is provable", async () => {
+    const file = writeSkillDir("any-name", "asd-ste100");
+    const r = await fire(pi, bashEvent("git commit -m x", "c1"), makeCtx(readEntry(file)));
+    assert.equal(r, undefined);
+    const log = readFileSync(join(tmpHome, ".pi", "agent", "tmp", "pi-guard-git-skill-load.log"), "utf8");
+    assert.match(log, /action=allow/);
+  });
+
+  it("a remind appends a line with action=remind", async () => {
+    writeFileSync(userConfigPath(), JSON.stringify({ maxBlocks: 0 }));
+    const r = await fire(pi, bashEvent("gh pr comment 3 --body x", "c1"), makeCtx());
+    assert.equal(r, undefined);
+    const log = readFileSync(join(tmpHome, ".pi", "agent", "tmp", "pi-guard-git-skill-load.log"), "utf8");
+    assert.match(log, /action=remind turns=0/);
+    assert.match(log, /gh pr comment 3/);
+  });
+
+  it("logDecision returns false when the log path is not a directory", () => {
+    userConfigPath();
+    writeFileSync(join(tmpHome, ".pi", "agent", "tmp"), "not a directory");
+    assert.equal(logDecision("skill=x action=allow"), false);
+  });
+
+  it("a failed log write still blocks the call", async () => {
+    userConfigPath();
+    writeFileSync(join(tmpHome, ".pi", "agent", "tmp"), "not a directory");
+    const r = await fire(pi, bashEvent("git commit -m x", "c1"), makeCtx());
+    assert.equal(r.block, true);
   });
 
   it("PI_GUARD_GIT_SKILL_LOAD=0 registers no handlers", () => {

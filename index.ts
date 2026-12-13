@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { findCommands, maskData } from "./matcher.ts";
+import { findCommands, maskData } from "pi-cmdpos";
 
 export const DEFAULT_SKILL = "asd-ste100";
 export const DEFAULT_MAX_BLOCKS = 2;
@@ -51,8 +51,10 @@ function ghSubactions(rest: string): [string, string] {
 // Says why a bash command writes prose an agent will read, else empty.
 // Command-position aware (v1.2.0): a bare regex matched the words `gh pr
 // edit` inside grep patterns and echo strings and blocked read-only calls.
-// maskData blanks quoted data and heredoc bodies; findCommands only yields
-// commands that would actually execute. False negatives (prose hidden in an
+// The scanner itself lives in the pi-cmdpos package (v1.3.0); pi installs no
+// dependencies, so it resolves from ~/.pi/agent/node_modules/pi-cmdpos — see
+// that README for the one-time clone.
+// False negatives (prose hidden in an
 // `eval`-style string) stay possible; this guard is a nudge, not a wall.
 export function actionMatch(command: string): string {
   const masked = maskData(command);

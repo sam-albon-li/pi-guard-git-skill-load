@@ -1,6 +1,6 @@
 {
   "name": "pi-guard-git-skill-load",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Pi extension that blocks git commits and gh prose commands until a configured skill is loaded",
   "license": "MIT",
   "type": "module",
@@ -11,12 +11,14 @@
     "test": "node --test test/extension.test.ts",
     "test:e2e": "bash test/e2e.sh"
   },
+  "dependencies": {
+    "pi-cmdpos": "github:sam-albon-li/pi-cmdpos#v1.0.1"
+  },
   "keywords": [
     "pi-package"
   ],
   "files": [
-    "index.ts",
-    "matcher.ts"
+    "index.ts"
   ],
   "pi": {
     "extensions": [

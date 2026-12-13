@@ -71,3 +71,12 @@ The reason text names the `SKILL.md` path only when the guard can resolve it. Th
 `npm test` (zero dependencies, Node ≥ 22.19 runs TypeScript natively)
 
 `npm run test:e2e` (drives real headless pi sessions against a scratch repo, so it needs a working model. CI does not run this suite. Set `E2E_MODEL='provider/model'` when the session default model is not the model the local server serves)
+
+## Dependency (v1.3.0+)
+
+The command-position scanner lives in `sam-albon-li/pi-cmdpos`. Pi does not
+install package dependencies, so clone it once where pi resolves it:
+
+```
+git clone git@github.com:sam-albon-li/pi-cmdpos.git ~/.pi/agent/node_modules/pi-cmdpos
+```

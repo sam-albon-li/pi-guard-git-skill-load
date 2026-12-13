@@ -122,6 +122,26 @@ describe("pi-guard-git-skill-load", () => {
     assert.equal(actionMatch("gh pr merge 3"), "");
   });
 
+  // v1.2.0: read-only commands mentioning prose words must not match —
+  // the old regex blocked greps that merely quoted "gh pr edit" / "git commit".
+  it("actionMatch ignores prose words used as data", () => {
+    assert.equal(actionMatch("grep -rn 'gh pr edit' ~/.pi/agent/extensions/"), "");
+    assert.equal(actionMatch("rg \"git commit --no-verify\" docs/ | head"), "");
+    assert.equal(actionMatch("echo 'git commit is a command'"), "");
+    assert.equal(actionMatch("cat <<'EOF'\ngit commit -m x\nEOF"), "");
+    assert.equal(actionMatch("grep -E 'gh (pr|issue) (create|comment)' notes.md"), "");
+  });
+
+  it("actionMatch still matches real prose commands in compound and multi-line forms", () => {
+    assert.equal(actionMatch("git -c user.name=bot commit -m x"), "it writes a commit message");
+    assert.equal(
+      actionMatch("git push -u origin HEAD\ngh pr create --base main --title t"),
+      "it writes pull-request text",
+    );
+    assert.equal(actionMatch("if true; then gh pr review --approve 7; fi"), "it writes pull-request text");
+    assert.equal(actionMatch("git add -A && git commit -m 'x' && git push"), "it writes a commit message");
+  });
+
   it("blocks a commit when the skill was never loaded — { block: true }", async () => {
     const r = await fire(pi, bashEvent("git commit -m x", "c1"), makeCtx());
     assert.deepEqual(r, {

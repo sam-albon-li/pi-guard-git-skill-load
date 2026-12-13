@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { findCommands, maskData } from "./matcher.ts";
 
 export const DEFAULT_SKILL = "asd-ste100";
 export const DEFAULT_MAX_BLOCKS = 2;
@@ -14,15 +15,55 @@ const MAX_LOG_LINES = 2000;
 const MAX_SCAN_DEPTH = 6;
 const MAX_SCAN_DIRS = 400;
 
-const COMMIT_RE = /\bgit\s+commit\b/;
-const GH_PR_RE = /\bgh\s+pr\s+(create|comment|review|edit)\b/;
-const GH_ISSUE_RE = /\bgh\s+issue\s+(create|comment)\b/;
+// git/gh global flags whose next token is a value, not a subcommand.
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path"]);
+const GH_VALUE_FLAGS = new Set(["-R", "--repo"]);
+
+function nextToken(tokens: string[], i: number): { token: string; next: number } {
+  const t = tokens[i];
+  if (t.startsWith("-") && !t.includes("=") && (GIT_VALUE_FLAGS.has(t) || GH_VALUE_FLAGS.has(t))) {
+    return { token: tokens[i + 1] ?? "", next: i + 2 };
+  }
+  return { token: t, next: i + 1 };
+}
+
+// Subcommand after git global options: `git -c a=b commit` still commits.
+function gitSubcommand(rest: string): string {
+  const tokens = rest.split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    if (!t.startsWith("-")) return t;
+    if (t === "-") return "";
+    i = nextToken(tokens, i).next;
+  }
+  return "";
+}
+
+// gh subcommand + action after global options.
+function ghSubactions(rest: string): [string, string] {
+  const tokens = rest.split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < tokens.length && tokens[i].startsWith("-") && !tokens[i].includes("=")) i = nextToken(tokens, i).next;
+  return [tokens[i] ?? "", tokens[i + 1] ?? ""];
+}
 
 // Says why a bash command writes prose an agent will read, else empty.
+// Command-position aware (v1.2.0): a bare regex matched the words `gh pr
+// edit` inside grep patterns and echo strings and blocked read-only calls.
+// maskData blanks quoted data and heredoc bodies; findCommands only yields
+// commands that would actually execute. False negatives (prose hidden in an
+// `eval`-style string) stay possible; this guard is a nudge, not a wall.
 export function actionMatch(command: string): string {
-  if (COMMIT_RE.test(command)) return "it writes a commit message";
-  if (GH_PR_RE.test(command)) return "it writes pull-request text";
-  if (GH_ISSUE_RE.test(command)) return "it writes issue text";
+  const masked = maskData(command);
+  for (const occ of findCommands(masked, "git")) {
+    if (gitSubcommand(occ.rest) === "commit") return "it writes a commit message";
+  }
+  for (const occ of findCommands(masked, "gh")) {
+    const [sub, action] = ghSubactions(occ.rest);
+    if (sub === "pr" && ["create", "comment", "review", "edit"].includes(action)) return "it writes pull-request text";
+    if (sub === "issue" && ["create", "comment"].includes(action)) return "it writes issue text";
+  }
   return "";
 }
 
